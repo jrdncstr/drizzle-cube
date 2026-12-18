@@ -194,6 +194,15 @@ export interface Dimension extends DimensionMeta {
   /** Direct column reference or SQL expression */
   sql: AnyColumn | SQL | ((ctx: QueryContext) => AnyColumn | SQL)
 
+  /**
+   * For a string dimension that displays a list, return a predicate that is
+   * true when any individual item matches. Apply match to the item expression
+   * inside a scoped EXISTS, for example. It tests all search terms using the
+   * engine's literal substring rules. notContains negates the whole predicate.
+   * Selection, grouping, category key lookups and other filters keep using sql.
+   */
+  contains?: (match: (item: AnyColumn | SQL) => SQL, ctx: QueryContext) => SQL
+
   /** Whether this is a primary key */
   primaryKey?: boolean
 

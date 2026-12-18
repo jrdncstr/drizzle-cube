@@ -7,10 +7,16 @@
  * depending on a SQL builder. `FilterBuilder` applies the same rules.
  */
 
-import type { FilterOperator } from './types/index.js'
+import type { Dimension, FilterCondition, FilterOperator } from './types/index.js'
 import { isDiscardedFilterValue } from '../shared/filter-values.js'
 
 export { isDiscardedFilterValue }
+
+/** The planner and the SQL builder must agree when a predicate replaces the display expression. */
+export function getContainsPredicate(dimension: Dimension, filter: FilterCondition): Dimension['contains'] {
+  if (dimension.type !== 'string' || filter.compareAs === 'categoryKey') return undefined
+  return filter.operator === 'contains' || filter.operator === 'notContains' ? dimension.contains : undefined
+}
 
 /**
  * How many values each operator reads: none (`values` may be omitted or

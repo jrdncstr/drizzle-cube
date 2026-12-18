@@ -12,7 +12,7 @@ import type {
   SemanticQuery
 } from '../types/index.js'
 import { measureDependencies } from '../measure-classification.js'
-import { isDiscardedFilterValue, NO_VALUE_FILTER_OPERATORS } from '../filter-values.js'
+import { getContainsPredicate, isDiscardedFilterValue, NO_VALUE_FILTER_OPERATORS } from '../filter-values.js'
 import { flattenFilters, getFilterKey } from '../filter-cache.js'
 import { resolveCubeBase, resolveCubeReference } from '../cube-utils.js'
 import { analyzeCubeUsage } from './planner-utils.js'
@@ -240,9 +240,8 @@ function staysRowLevel(filter: FilterCondition): boolean {
 
 /**
  * Keep a dimension filter row-level when preloading produced no predicate or
- * the dimension is not a plain column: its
- * `sql` is an expression, or a function of the query context that returns
- * one. A column of the cube's table, or of a table the cube joins inside
+ * the filter uses a custom predicate or a computed expression.
+ * A column of the cube's table, or of a table the cube joins inside
  * itself, is NULL on a missing related row, so no filter that moves matches
  * that row. An expression can turn the NULL into a value that a filter
  * matches, as `COALESCE` does, and the row-level join then keeps a record
@@ -263,7 +262,7 @@ function dimensionNeedsRowLevel(condition: FilterCondition, cubes: Map<string, C
   if (!dimension) {
     return false
   }
-  if (!ctx.filterCache?.has(getFilterKey(condition))) {
+  if (getContainsPredicate(dimension, condition) || !ctx.filterCache?.has(getFilterKey(condition))) {
     return true
   }
   try {

@@ -1394,6 +1394,12 @@ describe('Filters on cubes used only for filtering', () => {
       dimensions: {
         teamId: { name: 'teamId', type: 'number', sql: employeeTeams.teamId },
         role: { name: 'role', type: 'string', sql: () => employeeTeams.role },
+        roleLabel: {
+          name: 'roleLabel',
+          type: 'string',
+          sql: employeeTeams.role,
+          contains: match => match(sql`coalesce(${employeeTeams.role}, 'none')`)
+        },
         teamName: { name: 'teamName', type: 'string', sql: teams.name },
         roleOrNone: { name: 'roleOrNone', type: 'string', sql: sql`coalesce(${employeeTeams.role}, 'none')` },
         roleBuiltOnce: {
@@ -1424,6 +1430,16 @@ describe('Filters on cubes used only for filtering', () => {
     const result = await new QueryExecutor(dbExecutor).execute(cubes, { measures: ['Staff.count'], filters }, testSecurityContexts.org1)
     return Number(result.data[0]?.['Staff.count'] ?? 0)
   }
+
+  it('should retain staff without memberships when the substring predicate matches a missing role', async () => {
+    const cubes = await staffAndMemberships()
+    const everyone = await distinctValues('Employees.id')
+    const members = await distinctValues('EmployeeTeams.employeeId')
+    const missingRole: Filter = { member: 'Memberships.roleLabel', operator: 'contains', values: ['none'] }
+
+    expect(everyone.length).toBeGreaterThan(members.length)
+    expect(await staffCount(cubes, [missingRole])).toBe(everyone.length - members.length)
+  })
 
   it('should keep the records with no related row for a filter on a dimension that turns a missing value into the filtered one', async () => {
     const cubes = await staffAndMemberships()

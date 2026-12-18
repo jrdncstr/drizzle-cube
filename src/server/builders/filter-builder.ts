@@ -10,6 +10,7 @@ import {
   and,
   or,
   is,
+  sql,
   SQL,
   type AnyColumn
 } from 'drizzle-orm'
@@ -29,7 +30,7 @@ import type { DatabaseAdapter } from '../adapters/base-adapter.js'
 import { categoryKeyExpression, selectableCategoryKey } from '../adapters/category-key.js'
 import { DateTimeBuilder } from './date-time-builder.js'
 import { applyFilterOperator } from './filter-operators.js'
-import { isDiscardedFilterValue, NO_VALUE_FILTER_OPERATORS } from '../filter-values.js'
+import { getContainsPredicate, isDiscardedFilterValue, NO_VALUE_FILTER_OPERATORS } from '../filter-values.js'
 import { asGroupFilter } from './analysis-utils.js'
 import { validateInDateRange, dateRangeInputDiagnostic } from './in-date-range-validation.js'
 
@@ -47,7 +48,8 @@ export class FilterBuilder {
     operator: FilterOperator,
     values: any[],
     field?: any,
-    dateRangeInput?: string | string[] | null
+    dateRangeInput?: string | string[] | null,
+    itemFilter?: (match: (item: AnyColumn | SQL) => SQL) => SQL
   ): SQL | null {
     // Every filter (regular, funnel, flow, retention; WHERE and HAVING) comes
     // through here, so a compound member expression is parenthesized once,
@@ -121,6 +123,15 @@ export class FilterBuilder {
         return this.databaseAdapter.buildBooleanLiteral(false)
       }
       return null
+    }
+
+    if (itemFilter) {
+      const predicate = itemFilter(item => {
+        const expression = parenthesizeExpression(isolateSqlExpression(item))
+        const matches = filteredValues.map(term => this.databaseAdapter.buildStringCondition(expression, 'contains', term))
+        return sql`(${sql.join(matches, sql` OR `)})`
+      })
+      return operator === 'notContains' ? sql`NOT (${predicate})` : sql`(${predicate})`
     }
 
     const value = filteredValues[0]
@@ -212,6 +223,11 @@ export class FilterBuilder {
       fieldExpr = categoryKeyExpression(expression, engine, filter.operator)
       if (filter.operator === 'isNotEmpty') return selectableCategoryKey(fieldExpr, engine)
     }
-    return this.buildFilterCondition(fieldExpr, filter.operator, filter.values, dimension, filter.dateRange)
+    const contains = getContainsPredicate(dimension, filter)
+    const { operator, values, dateRange } = filter
+    return this.buildFilterCondition(
+      fieldExpr, operator, values, dimension, dateRange,
+      contains ? match => contains(match, context) : undefined
+    )
   }
 }
